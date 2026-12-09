@@ -3,6 +3,9 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from routers.product_router import router as product_router
+from routers.customer_router import router as customer_router
+from routers.inventory_router import router as inventory_router
+from routers.order_router import router as order_router
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -30,6 +33,9 @@ app = FastAPI(
 )
 
 app.include_router(product_router)
+app.include_router(customer_router)
+app.include_router(inventory_router)
+app.include_router(order_router)
 
 # ---------- Exception Handlers ----------
 

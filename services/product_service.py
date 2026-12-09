@@ -6,6 +6,8 @@ from models.product import Product, ProductCategory
 from schemas.product_schema import ProductCreate, ProductUpdate
 from utils.exceptions import ConflictError, InvalidDataError, ProductNotFoundError
 from utils.logger import get_logger, log_execution_time
+from models.inventory_transaction import TransactionType
+from services.inventory_service import InventoryManager
 
 logger = get_logger("products")
 
@@ -74,12 +76,20 @@ class ProductService:
 
     def create_product(self, data: ProductCreate) -> Product:
         product = Product(**data.model_dump())  # עובר את כל הבדיקות של המחלקה
+        initial_quantity = product.quantity
 
         with db_transaction() as conn:
             self._ensure_name_is_unique(conn, product.name)
-            new_id = queries.insert_product(conn, product.to_dict())
-            # TODO (מודול ד'): לרשום תנועת מלאי STOCK_IN עם הכמות ההתחלתית - "Initial stock"
+
+            # המוצר נשמר עם כמות 0, והכמות ההתחלתית נכנסת כתנועת מלאי (החלטה 5)
+            new_id = queries.insert_product(conn, {**product.to_dict(), "quantity": 0})
             created = self._get_or_raise(conn, new_id)
+
+            if initial_quantity > 0:
+                InventoryManager.record_movement(
+                    conn, created, TransactionType.STOCK_IN, initial_quantity, "Initial stock"
+                )
+                created = self._get_or_raise(conn, new_id)
 
         logger.info(f"Product created: id={created.id}, name='{created.name}', quantity={created.quantity}")
         return created

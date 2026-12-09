@@ -1,5 +1,6 @@
 import sqlite3
 from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 # ============================================================
 #                         PRODUCTS
@@ -132,3 +133,232 @@ def select_product_by_name(
         "SELECT * FROM products WHERE LOWER(name) = LOWER(?) AND id != ?",
         (name, exclude_id if exclude_id is not None else -1),
     ).fetchone()
+
+
+# ============================================================
+#                         CUSTOMERS
+# ============================================================
+
+
+def insert_customer(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
+    """מוסיפה לקוח ומחזירה את ה-ID שהמסד נתן לו."""
+    cursor = conn.execute(
+        """
+        INSERT INTO customers (full_name, email, phone, created_at)
+        VALUES (:full_name, :email, :phone, :created_at)
+        """,
+        data,
+    )
+    return cursor.lastrowid
+
+
+def select_all_customers(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM customers ORDER BY id").fetchall()
+
+
+def select_customer_by_id(conn: sqlite3.Connection, customer_id: int) -> Optional[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM customers WHERE id = ?", (customer_id,)
+    ).fetchone()
+
+
+def select_customer_by_email(
+    conn: sqlite3.Connection, email: str, exclude_id: Optional[int] = None
+) -> Optional[sqlite3.Row]:
+    """
+    מחפשת לקוח עם אותו מייל, בלי הבדל בין אותיות גדולות לקטנות.
+    exclude_id - בעדכון, מתעלמים מהלקוח עצמו.
+    """
+    return conn.execute(
+        "SELECT * FROM customers WHERE LOWER(email) = LOWER(?) AND id != ?",
+        (email, exclude_id if exclude_id is not None else -1),
+    ).fetchone()
+
+
+def search_customers_by_name(conn: sqlite3.Connection, name: str) -> list[sqlite3.Row]:
+    """חיפוש חלקי לפי שם, בלי הבדל בין אותיות גדולות לקטנות."""
+    return conn.execute(
+        "SELECT * FROM customers WHERE full_name LIKE ? ORDER BY full_name",
+        (f"%{name}%",),
+    ).fetchall()
+
+
+def update_customer(conn: sqlite3.Connection, customer_id: int, data: dict[str, Any]) -> None:
+    conn.execute(
+        """
+        UPDATE customers
+        SET full_name = :full_name,
+            email = :email,
+            phone = :phone
+        WHERE id = :id
+        """,
+        {**data, "id": customer_id},
+    )
+
+
+def delete_customer(conn: sqlite3.Connection, customer_id: int) -> None:
+    conn.execute("DELETE FROM customers WHERE id = ?", (customer_id,))
+
+
+def count_orders_for_customer(conn: sqlite3.Connection, customer_id: int) -> int:
+    """כמה הזמנות יש ללקוח (בכל סטטוס). משמשת לחסימת מחיקה."""
+    row = conn.execute(
+        "SELECT COUNT(*) AS orders_count FROM orders WHERE customer_id = ?",
+        (customer_id,),
+    ).fetchone()
+    return row["orders_count"]
+
+# ============================================================
+#                         INVENTORY
+# ============================================================
+
+
+def change_product_quantity(conn: sqlite3.Connection, product_id: int, delta: int) -> None:
+    """
+    משנה את הכמות במלאי בהפרש (delta): חיובי מוסיף, שלילי מוריד.
+    החישוב נעשה בתוך המסד עצמו - quantity = quantity + delta.
+    """
+    conn.execute(
+        "UPDATE products SET quantity = quantity + ? WHERE id = ?",
+        (delta, product_id),
+    )
+
+
+def insert_inventory_transaction(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
+    cursor = conn.execute(
+        """
+        INSERT INTO inventory_transactions
+            (product_id, transaction_type, quantity, created_at, description)
+        VALUES
+            (:product_id, :transaction_type, :quantity, :created_at, :description)
+        """,
+        data,
+    )
+    return cursor.lastrowid
+
+
+def iter_transactions(
+    conn: sqlite3.Connection,
+    product_id: Optional[int] = None,
+    transaction_type: Optional[str] = None,
+    batch_size: int = 100,
+) -> Iterator[sqlite3.Row]:
+    """
+    Generator: מחזיר את תנועות המלאי בהדרגה, מנה אחרי מנה,
+    במקום לטעון את כל ההיסטוריה לזיכרון בבת אחת.
+    כל שורה כוללת גם את שם המוצר (JOIN).
+    """
+    conditions: list[str] = []
+    params: list[Any] = []
+
+    if product_id is not None:
+        conditions.append("t.product_id = ?")
+        params.append(product_id)
+    if transaction_type:
+        conditions.append("t.transaction_type = ?")
+        params.append(transaction_type)
+
+    where_clause = " AND ".join(conditions) if conditions else "1 = 1"
+
+    cursor = conn.execute(
+        f"""
+        SELECT t.*, p.name AS product_name
+        FROM inventory_transactions AS t
+        JOIN products AS p ON p.id = t.product_id
+        WHERE {where_clause}
+        ORDER BY t.created_at DESC, t.id DESC
+        """,
+        params,
+    )
+
+    while True:
+        batch = cursor.fetchmany(batch_size)
+        if not batch:
+            break
+        yield from batch
+
+
+# ============================================================
+#                          ORDERS
+# ============================================================
+
+
+def insert_order(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
+    """מוסיפה הזמנה (בלי הפריטים) ומחזירה את ה-ID שלה."""
+    cursor = conn.execute(
+        """
+        INSERT INTO orders (customer_id, total_price, status, created_at)
+        VALUES (:customer_id, :total_price, :status, :created_at)
+        """,
+        data,
+    )
+    return cursor.lastrowid
+
+
+def insert_order_item(conn: sqlite3.Connection, order_id: int, data: dict[str, Any]) -> int:
+    """מוסיפה פריט אחד להזמנה."""
+    cursor = conn.execute(
+        """
+        INSERT INTO order_items
+            (order_id, product_id, product_name, quantity, unit_price, subtotal)
+        VALUES
+            (:order_id, :product_id, :product_name, :quantity, :unit_price, :subtotal)
+        """,
+        {**data, "order_id": order_id},
+    )
+    return cursor.lastrowid
+
+
+def select_order_by_id(conn: sqlite3.Connection, order_id: int) -> Optional[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM orders WHERE id = ?", (order_id,)
+    ).fetchone()
+
+
+def select_order_items(conn: sqlite3.Connection, order_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM order_items WHERE order_id = ? ORDER BY id",
+        (order_id,),
+    ).fetchall()
+
+
+def search_orders(
+    conn: sqlite3.Connection,
+    customer_id: Optional[int] = None,
+    status: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> list[sqlite3.Row]:
+    """
+    הזמנות עם סינון אופציונלי: לפי לקוח, סטטוס וטווח תאריכים (כולל שני הקצוות).
+    התאריכים בפורמט YYYY-MM-DD. מהחדשה לישנה.
+    """
+    conditions: list[str] = []
+    params: list[Any] = []
+
+    if customer_id is not None:
+        conditions.append("customer_id = ?")
+        params.append(customer_id)
+    if status:
+        conditions.append("status = ?")
+        params.append(status)
+    if date_from:
+        conditions.append("DATE(created_at) >= ?")
+        params.append(date_from)
+    if date_to:
+        conditions.append("DATE(created_at) <= ?")
+        params.append(date_to)
+
+    where_clause = " AND ".join(conditions) if conditions else "1 = 1"
+
+    return conn.execute(
+        f"SELECT * FROM orders WHERE {where_clause} ORDER BY created_at DESC, id DESC",
+        params,
+    ).fetchall()
+
+
+def update_order_status(conn: sqlite3.Connection, order_id: int, status: str) -> None:
+    conn.execute(
+        "UPDATE orders SET status = ? WHERE id = ?",
+        (status, order_id),
+    )
