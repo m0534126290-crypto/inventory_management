@@ -7,6 +7,7 @@ from routers.customer_router import router as customer_router
 from routers.inventory_router import router as inventory_router
 from routers.order_router import router as order_router
 from routers.report_router import router as report_router
+from routers.data_router import router as data_router
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -38,6 +39,7 @@ app.include_router(customer_router)
 app.include_router(inventory_router)
 app.include_router(order_router)
 app.include_router(report_router)
+app.include_router(data_router)
 
 # ---------- Exception Handlers ----------
 

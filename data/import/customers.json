@@ -1,0 +1,8 @@
+[
+  {"full_name": "Bracha Gold", "email": "bracha.gold@example.com", "phone": "050-1112233"},
+  {"full_name": "Yehudit Stern", "email": "yehudit.stern@example.com", "phone": "052-4445566"},
+  {"full_name": "Shira Roth", "email": "shira.roth@example.com", "phone": "054-7778899"},
+  {"full_name": "Duplicate Sara", "email": "sara.cohen@example.com", "phone": "050-9990000"},
+  {"full_name": "No Phone", "email": "nophone@example.com"},
+  {"full_name": "Bad Email", "email": "not-an-email", "phone": "050-1231231"}
+]

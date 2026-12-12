@@ -1,0 +1,10 @@
+name,description,category,price,quantity,minimum_stock
+Coffee Grinder,Electric burr coffee grinder,Kitchen,219.90,12,3
+Sandwich Maker,Non-stick sandwich maker,Kitchen,139.90,18,4
+Robot Vacuum,Smart robot vacuum cleaner,Cleaning,1499.90,6,2
+Night Light,Plug-in LED night light,Lighting,34.90,40,10
+Dehumidifier,12L dehumidifier,Climate,899.90,5,2
+HDMI Cable,2m HDMI cable,Accessories,29.90,60,15
+Electric Kettle,Already exists in the system,Kitchen,189.90,10,2
+Broken Toaster,Negative price example,Kitchen,-50,5,1
+Garden Lamp,Category that does not exist,Garden,99.90,10,2
