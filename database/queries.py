@@ -362,3 +362,38 @@ def update_order_status(conn: sqlite3.Connection, order_id: int, status: str) ->
         "UPDATE orders SET status = ? WHERE id = ?",
         (status, order_id),
     )
+
+    # ============================================================
+#                          REPORTS
+# ============================================================
+
+
+def select_orders_for_report(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """כל ההזמנות (כולל מבוטלות) - לניתוח."""
+    return conn.execute(
+        "SELECT id, customer_id, total_price, status, created_at FROM orders ORDER BY created_at"
+    ).fetchall()
+
+
+def select_sales_items(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """
+    כל הפריטים בהזמנות, יחד עם הסטטוס והתאריך של ההזמנה והקטגוריה של המוצר.
+    LEFT JOIN - כדי שפריטים של מוצרים שנמחקו לא ייעלמו מהדוחות.
+    """
+    return conn.execute(
+        """
+        SELECT oi.order_id,
+               o.status,
+               o.created_at,
+               oi.product_id,
+               oi.product_name,
+               COALESCE(p.category, 'Unknown') AS category,
+               oi.quantity,
+               oi.unit_price,
+               oi.subtotal
+        FROM order_items AS oi
+        JOIN orders AS o ON o.id = oi.order_id
+        LEFT JOIN products AS p ON p.id = oi.product_id
+        ORDER BY o.created_at
+        """
+    ).fetchall()
